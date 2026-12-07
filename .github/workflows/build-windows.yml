@@ -13,16 +13,18 @@ permissions:
 
 jobs:
   build:
+    name: Build Maternal Platform
     runs-on: windows-latest
 
     steps:
-      # 1. Download repository
+
+      # 1. Download Repository
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           lfs: true
 
-      # 2. Check RAR file
+      # 2. Verify RAR Archive
       - name: Verify RAR archive
         shell: pwsh
         run: |
@@ -30,7 +32,7 @@ jobs:
             throw "htdocs_updated.rar was not found in repository root!"
           }
 
-      # 3. Extract website
+      # 3. Extract Website
       - name: Extract website from RAR
         shell: pwsh
         run: |
@@ -66,23 +68,55 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # 6. Install dependencies
+      # 6. Install Dependencies
       - name: Install dependencies
         run: npm install
 
-      # 7. Generate application icon
-      - name: Generate App Icon
+      # 7. Verify Application Files
+      - name: Verify application files
         shell: pwsh
         run: |
+          if (!(Test-Path ".\main.js")) {
+            throw "main.js is missing!"
+          }
+
+          if (!(Test-Path ".\package.json")) {
+            throw "package.json is missing!"
+          }
+
           if (!(Test-Path ".\assets\icon.ico")) {
             throw "Application icon is missing!"
           }
 
-      # 8. Build Windows installer
-      - name: Build Windows installer
-        run: npm run dist
+          if (!(Test-Path ".\build\installer.nsh")) {
+            throw "Installer wizard file is missing!"
+          }
 
-      # 9. Upload EXE
+          if (!(Test-Path ".\site\index.html")) {
+            throw "Website files are missing!"
+          }
+
+          Write-Host "All application files verified!"
+
+      # 8. Build Windows Installer
+      - name: Build Windows installer
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      # 9. Verify EXE
+      - name: Verify EXE installer
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem ".\release" -Filter "*.exe" |
+                 Where-Object { $_.Name -notlike "*uninstaller*" } |
+                 Select-Object -First 1
+
+          if (!$exe) {
+            throw "EXE installer was not generated!"
+          }
+
+          Write-Host "Installer generated: $($exe.FullName)"
+
+      # 10. Upload Final EXE
       - name: Upload EXE installer
         uses: actions/upload-artifact@v4
         with:
