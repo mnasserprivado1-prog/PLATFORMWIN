@@ -1,0 +1,59 @@
+name: Build Maternal Platform EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify RAR archive
+        shell: pwsh
+        run: |
+          if (!(Test-Path ".\htdocs_updated.rar")) {
+            throw "Upload htdocs_updated.rar to the repository root."
+          }
+
+      - name: Extract website from RAR
+        shell: pwsh
+        run: |
+          7z x ".\htdocs_updated.rar" "-ounpacked" -y
+          $index = Get-ChildItem ".\unpacked" -Filter "index.html" -Recurse |
+                   Select-Object -First 1
+          if (!$index) {
+            throw "index.html was not found inside htdocs_updated.rar"
+          }
+          New-Item -ItemType Directory -Force ".\site" | Out-Null
+          Copy-Item "$($index.Directory.FullName)\*" ".\site" -Recurse -Force
+          if (!(Test-Path ".\site\index.html")) {
+            throw "Could not prepare site/index.html"
+          }
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Windows installer
+        run: npm run dist
+
+      - name: Upload EXE installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Maternal-Platform-Windows-Setup
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 30
